@@ -73,7 +73,12 @@ namespace llcom
             if (Tools.Global.setting.rightPanelWidth > 0 &&
                 Tools.Global.setting.rightPanelWidth <= MainGrid.ActualWidth - MainGrid.ColumnDefinitions[1].ActualWidth)
             {
-                rightColumn.Width = new GridLength(Tools.Global.setting.rightPanelWidth, GridUnitType.Pixel);
+                double leftWidth = MainGrid.ActualWidth - MainGrid.ColumnDefinitions[1].ActualWidth - Tools.Global.setting.rightPanelWidth;
+                if (leftWidth >= 0)
+                {
+                    MainGrid.ColumnDefinitions[0].Width = new GridLength(leftWidth, GridUnitType.Star);
+                    rightColumn.Width = new GridLength(Tools.Global.setting.rightPanelWidth, GridUnitType.Star);
+                }
             }
             //延迟启动，加快软件第一屏出现速度
             Task.Run(() =>
