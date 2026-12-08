@@ -67,8 +67,9 @@ namespace llcom.Pages
             heartbeat.AutoReset = true;
             heartbeat.Elapsed += (ss, ee) =>
             {
-                try { if (IsConnected && ws.IsAlive) ws.Send("{}"); } catch { }
-                try { if (IsConnected && wsV6.IsAlive) wsV6.Send("{}"); } catch { }
+                //IsAlive 是真发 ping 再等 pong，没回包就阻塞到超时，这里只读状态
+                try { if (IsConnected && ws.ReadyState == WebSocketState.Open) ws.Send("{}"); } catch { }
+                try { if (IsConnected && wsV6.ReadyState == WebSocketState.Open) wsV6.Send("{}"); } catch { }
             };
 
             //允许所有tls协议版本
@@ -217,15 +218,18 @@ namespace llcom.Pages
 
         public bool connecting { get; set; } = false;
         /// <summary>
-        /// 关掉一个服务端会话，等它真的断干净再返回，方便紧接着重连
+        /// 关掉一个服务端会话，方便紧接着重连
         /// </summary>
+        /// <remarks>
+        /// 不能用 IsAlive 判断：它是真发一个 ping 再等 pong（等不到就耗到 WaitTime），
+        /// 在 UI 线程上就是白僵好几秒。ReadyState 只是个字段，读它不阻塞。
+        /// Close() 自己会等 close 帧、超时后强制释放并把状态置为 Closed。
+        /// </remarks>
         private static void CloseSocket(WebSocket sock)
         {
-            if (sock == null || !sock.IsAlive)
+            if (sock == null || sock.ReadyState == WebSocketState.Closed)
                 return;
             try { sock.Close(); } catch { }
-            for (int i = 0; i < 20 && sock.IsAlive; i++)
-                System.Threading.Thread.Sleep(100);
         }
         /// <summary>
         /// 当前活着的那个会话，一个都没有就返回 null
@@ -234,11 +238,11 @@ namespace llcom.Pages
         {
             get
             {
-                if (activeSocket != null && activeSocket.IsAlive)
+                if (activeSocket != null && activeSocket.ReadyState == WebSocketState.Open)
                     return activeSocket;
-                if (ws.IsAlive)
+                if (ws.ReadyState == WebSocketState.Open)
                     return ws;
-                if (wsV6.IsAlive)
+                if (wsV6.ReadyState == WebSocketState.Open)
                     return wsV6;
                 return null;
             }
