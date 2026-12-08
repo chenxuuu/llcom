@@ -47,7 +47,7 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="11*" />
             <ColumnDefinition Width="auto" />
-            <ColumnDefinition Width="7*" />
+            <ColumnDefinition Name="rightColumn" Width="7*" />
         </Grid.ColumnDefinitions>
 
         <!--  收发数据显示  -->

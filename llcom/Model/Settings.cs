@@ -50,6 +50,9 @@ namespace llcom.Model
         public double windowWidth { get { return _windowWidth; } set { _windowWidth = value; Save(); } }
         private double _windowHeight = 0;
         public double windowHeight { get { return _windowHeight; } set { _windowHeight = value; Save(); } }
+        //快捷发送窗口宽度（像素）
+        private double _rightPanelWidth = 0;
+        public double rightPanelWidth { get { return _rightPanelWidth; } set { _rightPanelWidth = value; Save(); } }
 
         public int SentCount { get; set; } = 0;
         public int ReceivedCount { get; set; } = 0;
