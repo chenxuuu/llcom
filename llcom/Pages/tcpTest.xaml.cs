@@ -255,7 +255,7 @@ namespace llcom.Pages
         /// <param name="ipv6">true 表示连 netlab.luatos.org 那台（支持 ipv6、支持 udp 和 tls）</param>
         private async void ConnectWebSocket(string ctype, string stype = null, bool ipv6 = false)
         {
-            if (connecting)
+            if (connecting || closing)
                 return;
             connecting = true;
             ShowData($"📢 Server is creating...");
@@ -306,17 +306,25 @@ namespace llcom.Pages
         /// </summary>
         private async void DisconnectButton_Click(object sender, RoutedEventArgs e)
         {
+            //关没关完之前不许再起新会话，否则旧会话的关闭会把新会话一起弄掉
             if (closing)
                 return;
+            if (connecting)
+            {
+                ShowData($"📢 Still connecting, try again after it finishes.");
+                return;
+            }
             closing = true;
             try
             {
                 WebSocket sock = ActiveSocket;
-                IsConnected = false;
+                //只动地址给个反馈，IsConnected 等真关了再置位，
+                //不然创建按钮会先弹出来、可以在关闭途中重新连接
                 Address = "loading...";
                 AddressV6 = "loading...";
                 if (sock != null)
                     await Task.Run(() => CloseSocket(sock));
+                IsConnected = false;
                 ShowData($"📢 Server closed.");
             }
             catch (Exception ee)
