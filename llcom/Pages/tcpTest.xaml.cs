@@ -296,19 +296,32 @@ namespace llcom.Pages
             ConnectWebSocket("ssl","ssl-tcp");
         }
 
-        private void DisconnectButton_Click(object sender, RoutedEventArgs e)
+        private bool closing = false;
+        /// <summary>
+        /// 断开要等关闭握手，最坏要几秒，扔后台去跑，界面不能卡
+        /// </summary>
+        private async void DisconnectButton_Click(object sender, RoutedEventArgs e)
         {
+            if (closing)
+                return;
+            closing = true;
             try
             {
-                CloseSocket(ActiveSocket);
-                ShowData($"📢 Server closed.");
+                WebSocket sock = ActiveSocket;
                 IsConnected = false;
                 Address = "loading...";
                 AddressV6 = "loading...";
+                if (sock != null)
+                    await Task.Run(() => CloseSocket(sock));
+                ShowData($"📢 Server closed.");
             }
             catch (Exception ee)
             {
                 Tools.MessageBox.Show(ee.Message);
+            }
+            finally
+            {
+                closing = false;
             }
         }
 
