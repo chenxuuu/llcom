@@ -70,6 +70,11 @@ namespace llcom
         public static string recvScriptBackup = "";
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
+            if (Tools.Global.setting.rightPanelWidth > 0 &&
+                Tools.Global.setting.rightPanelWidth < this.ActualWidth - 100)
+            {
+                rightColumn.Width = new GridLength(Tools.Global.setting.rightPanelWidth, GridUnitType.Pixel);
+            }
             //延迟启动，加快软件第一屏出现速度
             Task.Run(() =>
             {
@@ -563,6 +568,8 @@ namespace llcom
             Tools.Global.setting.windowTop = this.Top;
             Tools.Global.setting.windowWidth = this.Width;
             Tools.Global.setting.windowHeight = this.Height;
+            if (rightColumn.ActualWidth > 0)
+                Tools.Global.setting.rightPanelWidth = rightColumn.ActualWidth;
             //自动保存脚本
             if (lastLuaFile != "")
                 saveLuaFile(lastLuaFile);
