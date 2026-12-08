@@ -40,8 +40,12 @@
                     Margin="0,2,2,2" Click="CreateTcpSSLButton_OnClick" ToolTip="by netlab.luatos.com"/>
             <Button Name="CreateUdpButton" Content="{DynamicResource CreateUdpButton}" Grid.Column="2" 
                         Margin="2,2,0,2" Click="CreateUdpButton_Click" ToolTip="by netlab.luatos.com"/>
-            <Button Name="CreateTcpIpv6Button" Content="{DynamicResource CreateTcpIpv6Button}" Grid.ColumnSpan="3" Grid.Row="1"
-                        Margin="2,2,0,2" Click="CreateTcpIpv6Button_Click" ToolTip="by netlab.luatos.org"/>
+            <Button Name="CreateTcpIpv6Button" Content="{DynamicResource CreateTcpIpv6Button}" Grid.Column="0" Grid.Row="1"
+                        Margin="0,2,2,2" Click="CreateTcpIpv6Button_Click" ToolTip="by netlab.luatos.org"/>
+            <Button Name="CreateUdpIpv6Button" Content="{DynamicResource CreateUdpIpv6Button}" Grid.Column="1" Grid.Row="1"
+                        Margin="0,2,2,2" Click="CreateUdpIpv6Button_Click" ToolTip="by netlab.luatos.org"/>
+            <Button Name="CreateTlsIpv6Button" Content="{DynamicResource CreateTlsIpv6Button}" Grid.Column="2" Grid.Row="1"
+                        Margin="2,2,0,2" Click="CreateTlsIpv6Button_Click" ToolTip="by netlab.luatos.org"/>
         </Grid>
         <Grid Name="ConnectionAddressGrid"  Visibility="{Binding IsConnected,Converter={StaticResource boolVisibeConverter}}">
             <Grid.ColumnDefinitions>

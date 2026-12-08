@@ -38,6 +38,10 @@ namespace llcom.Pages
         public WebSocket ws = new WebSocket("wss://gps.openluat.com/netlab/ws/netlab");
         public WebSocket wsV6 = new WebSocket("wss://netlab.luatos.org/ws/netlab");
         ObservableCollection<string> clients = new ObservableCollection<string>();
+        /// <summary>
+        /// 当前翻开着的那个服务端会话，发数据、关端口都走它
+        /// </summary>
+        private WebSocket activeSocket = null;
 
         /// <summary>
         /// 连接状态
@@ -57,16 +61,15 @@ namespace llcom.Pages
             //绑定
             MainGrid.DataContext = this;
             ClientList.ItemsSource = clients;
-            //心跳
+            //心跳，同一时刻只会有一个会话活着
             Timer heartbeat = new Timer();
             heartbeat.Interval = 30000;
             heartbeat.AutoReset = true;
-            heartbeat.Elapsed += (ss, ee) => { try { if (IsConnected) ws.Send("{}"); } catch { } };
-
-            Timer heartbeatV6 = new Timer();
-            heartbeatV6.Interval = 30000;
-            heartbeatV6.AutoReset = true;
-            heartbeatV6.Elapsed += (ss, ee) => { try { if (IsConnected) wsV6.Send("{}"); } catch { } };
+            heartbeat.Elapsed += (ss, ee) =>
+            {
+                try { if (IsConnected && ws.IsAlive) ws.Send("{}"); } catch { }
+                try { if (IsConnected && wsV6.IsAlive) wsV6.Send("{}"); } catch { }
+            };
 
             //允许所有tls协议版本
             var tlsAll = 
@@ -79,152 +82,12 @@ namespace llcom.Pages
             wsV6.SslConfiguration.EnabledSslProtocols = tlsAll;
 
             //ws事件
-            ws.OnOpen += (ss, ee) => { IsConnected = true; heartbeat.Start(); this.Dispatcher.Invoke(() => { clients.Clear(); }); };
-            wsV6.OnOpen += (ss, ee) => { IsConnected = true; heartbeatV6.Start(); this.Dispatcher.Invoke(() => { clients.Clear(); }); };
+            ws.OnOpen += (ss, ee) => { activeSocket = ws; IsConnected = true; heartbeat.Start(); this.Dispatcher.Invoke(() => { clients.Clear(); }); };
+            wsV6.OnOpen += (ss, ee) => { activeSocket = wsV6; IsConnected = true; heartbeat.Start(); this.Dispatcher.Invoke(() => { clients.Clear(); }); };
             ws.OnClose += (ss, ee) => { IsConnected = false; heartbeat.Stop(); this.Dispatcher.Invoke(() => { clients.Clear(); }); };
-            wsV6.OnClose += (ss, ee) => { IsConnected = false; heartbeatV6.Stop(); this.Dispatcher.Invoke(() => { clients.Clear(); }); };
-            ws.OnMessage += (ss, ee) => {
-                Debug.WriteLine(!ee.IsPing ? ee.Data : "ping");
-                if (ee.IsPing)
-                    return;
-                try
-                {
-                    JObject o = (JObject)JsonConvert.DeserializeObject(ee.Data);
-                    switch ((string)o["action"])
-                    {
-                        case "port":
-                            Address = $"{ConnectionType}://115.120.239.161:{o["port"]}";
-                            AddressV6 = "not suppoer ipv6";
-                            ShowData($"📢 Created a {ConnectionType} server.");
-                            break;
-                        case "client":
-                        case "connected":
-                            ShowData($"✔ [{o["client"]}]{o["addr"]} connected.");
-                            this.Dispatcher.Invoke(new Action(delegate
-                            {
-                                clients.Add((string)o["client"]);
-                                if (ClientList.Text.Length == 0)
-                                    ClientList.Text = (string)o["client"];
-                            }));
-                            //适配一下通用通道
-                            LuaApis.SendChannelsReceived("netlab",
-                                new
-                                {
-                                    client = "connected",
-                                    data = (string)o["client"],
-                                });
-                            break;
-                        case "closed":
-                            ShowData($"❌ [{o["client"]}] disconnected.");
-                            this.Dispatcher.Invoke(new Action(delegate
-                            {
-                                clients.Remove((string)o["client"]);
-                                if (ClientList.Text.Length == 0 && clients.Count > 0)
-                                    ClientList.Text = clients[0];
-                            }));
-                            //适配一下通用通道
-                            LuaApis.SendChannelsReceived("netlab",
-                                new
-                                {
-                                    client = "disconnected",
-                                    data = (string)o["client"],
-                                });
-                            break;
-                        case "data":
-                            string data = (string)o["data"];
-                            byte[] buff = (bool)o["hex"] ? Global.Hex2Byte(data) : Global.GetEncoding().GetBytes(data);
-                            ShowData($" → receive from [{o["client"]}]", buff);
-                            //适配一下通用通道
-                            LuaApis.SendChannelsReceived("netlab",
-                                new
-                                {
-                                    client = (string)o["client"],
-                                    data = buff,
-                                });
-                            break;
-                        case "error":
-                            ShowData($"❔ error:{o["msg"]}");
-                            break;
-                        default:
-                            break;
-                    }
-                }
-                catch
-                {
-                    //先不管错误
-                }
-            };
-            wsV6.OnMessage += (ss, ee) => {
-                Debug.WriteLine(!ee.IsPing ? ee.Data : "ping");
-                if (ee.IsPing)
-                    return;
-                try
-                {
-                    JObject o = (JObject)JsonConvert.DeserializeObject(ee.Data);
-                    switch ((string)o["action"])
-                    {
-                        case "port":
-                            Address = $"{ConnectionType}://152.70.80.204:{o["port"]}";
-                            AddressV6 = $"{ConnectionType}://[2603:c023:1:5fcc:c028:8ed:49a7:6e08]:{o["port"]}";
-                            ShowData($"📢 Created a {ConnectionType} server.");
-                            break;
-                        case "client":
-                        case "connected":
-                            ShowData($"✔ [{o["client"]}]{o["addr"]} connected.");
-                            this.Dispatcher.Invoke(new Action(delegate
-                            {
-                                clients.Add((string)o["client"]);
-                                if (ClientList.Text.Length == 0)
-                                    ClientList.Text = (string)o["client"];
-                            }));
-                            //适配一下通用通道
-                            LuaApis.SendChannelsReceived("netlab",
-                                new
-                                {
-                                    client = "connected",
-                                    data = (string)o["client"],
-                                });
-                            break;
-                        case "closed":
-                            ShowData($"❌ [{o["client"]}] disconnected.");
-                            this.Dispatcher.Invoke(new Action(delegate
-                            {
-                                clients.Remove((string)o["client"]);
-                                if (ClientList.Text.Length == 0 && clients.Count > 0)
-                                    ClientList.Text = clients[0];
-                            }));
-                            //适配一下通用通道
-                            LuaApis.SendChannelsReceived("netlab",
-                                new
-                                {
-                                    client = "disconnected",
-                                    data = (string)o["client"],
-                                });
-                            break;
-                        case "data":
-                            string data = (string)o["data"];
-                            byte[] buff = (bool)o["hex"] ? Global.Hex2Byte(data) : Global.GetEncoding().GetBytes(data);
-                            ShowData($" → receive from [{o["client"]}]", buff);
-                            //适配一下通用通道
-                            LuaApis.SendChannelsReceived("netlab",
-                                new
-                                {
-                                    client = (string)o["client"],
-                                    data = buff,
-                                });
-                            break;
-                        case "error":
-                            ShowData($"❔ error:{o["msg"]}");
-                            break;
-                        default:
-                            break;
-                    }
-                }
-                catch
-                {
-                    //先不管错误
-                }
-            };
+            wsV6.OnClose += (ss, ee) => { IsConnected = false; heartbeat.Stop(); this.Dispatcher.Invoke(() => { clients.Clear(); }); };
+            ws.OnMessage += (ss, ee) => { if (!ee.IsPing) HandleMessage(ee.Data, false); };
+            wsV6.OnMessage += (ss, ee) => { if (!ee.IsPing) HandleMessage(ee.Data, true); };
 
             ws.OnError += (ss, ee) =>
             {
@@ -252,6 +115,96 @@ namespace llcom.Pages
         }
 
 
+        /// <summary>
+        /// 处理服务端推上来的 json，ipv6 表示这次连的是 netlab.luatos.org 那台
+        /// </summary>
+        private void HandleMessage(string raw, bool ipv6)
+        {
+            Debug.WriteLine(raw);
+            try
+            {
+                JObject o = (JObject)JsonConvert.DeserializeObject(raw);
+                switch ((string)o["action"])
+                {
+                    case "port":
+                        //新服务器会带回 type（tcp/udp/tls），老服务器没有这个字段
+                        string portType = (string)o["type"] ?? ConnectionType;
+                        ConnectionType = portType;
+                        if (ipv6)
+                        {
+                            Address = $"{portType}://152.70.80.204:{o["port"]}";
+                            AddressV6 = $"{portType}://[2603:c023:1:5fcc:c028:8ed:49a7:6e08]:{o["port"]}";
+                        }
+                        else
+                        {
+                            Address = $"{portType}://115.120.239.161:{o["port"]}";
+                            AddressV6 = "not support ipv6";
+                        }
+                        ShowData($"📢 Created a {portType} server.");
+                        break;
+                    case "port_closed":
+                        Address = "loading...";
+                        AddressV6 = "loading...";
+                        ShowData($"📢 Server closed.");
+                        break;
+                    case "client":
+                    case "connected":
+                        ShowData($"✔ [{o["client"]}]{o["addr"]} connected.");
+                        this.Dispatcher.Invoke(new Action(delegate
+                        {
+                            clients.Add((string)o["client"]);
+                            if (ClientList.Text.Length == 0)
+                                ClientList.Text = (string)o["client"];
+                        }));
+                        //适配一下通用通道
+                        LuaApis.SendChannelsReceived("netlab",
+                            new
+                            {
+                                client = "connected",
+                                data = (string)o["client"],
+                            });
+                        break;
+                    case "closed":
+                        ShowData($"❌ [{o["client"]}] disconnected.");
+                        this.Dispatcher.Invoke(new Action(delegate
+                        {
+                            clients.Remove((string)o["client"]);
+                            if (ClientList.Text.Length == 0 && clients.Count > 0)
+                                ClientList.Text = clients[0];
+                        }));
+                        //适配一下通用通道
+                        LuaApis.SendChannelsReceived("netlab",
+                            new
+                            {
+                                client = "disconnected",
+                                data = (string)o["client"],
+                            });
+                        break;
+                    case "data":
+                        string data = (string)o["data"];
+                        byte[] buff = (bool)o["hex"] ? Global.Hex2Byte(data) : Global.GetEncoding().GetBytes(data);
+                        ShowData($" → receive from [{o["client"]}]", buff);
+                        //适配一下通用通道
+                        LuaApis.SendChannelsReceived("netlab",
+                            new
+                            {
+                                client = (string)o["client"],
+                                data = buff,
+                            });
+                        break;
+                    case "error":
+                        ShowData($"❔ error:{o["msg"]}");
+                        break;
+                    default:
+                        break;
+                }
+            }
+            catch
+            {
+                //先不管错误
+            }
+        }
+
         private void ShowData(string title, byte[] data = null, bool send = false)
         {
             Tools.Logger.ShowDataRaw(new Tools.DataShowRaw
@@ -263,7 +216,40 @@ namespace llcom.Pages
         }
 
         public bool connecting { get; set; } = false;
-        private async void ConnectWebSocket(string ctype,string stype = null)
+        /// <summary>
+        /// 关掉一个服务端会话，等它真的断干净再返回，方便紧接着重连
+        /// </summary>
+        private static void CloseSocket(WebSocket sock)
+        {
+            if (sock == null || !sock.IsAlive)
+                return;
+            try { sock.Close(); } catch { }
+            for (int i = 0; i < 20 && sock.IsAlive; i++)
+                System.Threading.Thread.Sleep(100);
+        }
+        /// <summary>
+        /// 当前活着的那个会话，一个都没有就返回 null
+        /// </summary>
+        private WebSocket ActiveSocket
+        {
+            get
+            {
+                if (activeSocket != null && activeSocket.IsAlive)
+                    return activeSocket;
+                if (ws.IsAlive)
+                    return ws;
+                if (wsV6.IsAlive)
+                    return wsV6;
+                return null;
+            }
+        }
+        /// <summary>
+        /// 连上公共服务端并申请一个端口
+        /// </summary>
+        /// <param name="ctype">显示用的类型名（tcp/udp/tls/ssl）</param>
+        /// <param name="stype">真正发给服务端的类型名，不填就用 ctype</param>
+        /// <param name="ipv6">true 表示连 netlab.luatos.org 那台（支持 ipv6、支持 udp 和 tls）</param>
+        private async void ConnectWebSocket(string ctype, string stype = null, bool ipv6 = false)
         {
             if (connecting)
                 return;
@@ -271,28 +257,21 @@ namespace llcom.Pages
             ShowData($"📢 Server is creating...");
             await Task.Run(() =>
             {
+                WebSocket sock = ipv6 ? wsV6 : ws;
+                WebSocket other = ipv6 ? ws : wsV6;
                 try
                 {
-                    if (ctype == "tcpv6")
+                    //同一时刻只留一台服务器连着，免得发数据发到另一台上
+                    CloseSocket(other);
+                    //老服务器不支持在同一会话里换端口，统一断开再连
+                    CloseSocket(sock);
+                    ConnectionType = ctype;
+                    sock.Connect();
+                    sock.Send(JsonConvert.SerializeObject(new
                     {
-                        ConnectionType = "tcp";
-                        wsV6.Connect();
-                        wsV6.Send(JsonConvert.SerializeObject(new
-                        {
-                            action = "newp",
-                            type = "tcp",
-                        }));
-                    }
-                    else
-                    {
-                        ConnectionType = ctype;
-                        ws.Connect();
-                        ws.Send(JsonConvert.SerializeObject(new
-                        {
-                            action = "newp",
-                            type = stype ?? ctype,
-                        }));
-                    }
+                        action = "newp",
+                        type = stype ?? ctype,
+                    }));
                 }
                 catch (Exception e)
                 {
@@ -321,8 +300,9 @@ namespace llcom.Pages
         {
             try
             {
-                (ws.IsAlive ? ws : wsV6).Close();
+                CloseSocket(ActiveSocket);
                 ShowData($"📢 Server closed.");
+                IsConnected = false;
                 Address = "loading...";
                 AddressV6 = "loading...";
             }
@@ -343,7 +323,13 @@ namespace llcom.Pages
         {
             try
             {
-                (ws.IsAlive ? ws : wsV6).Send(JsonConvert.SerializeObject(new
+                WebSocket sock = ActiveSocket;
+                if (sock == null)
+                {
+                    ShowData($"sent error: not connected");
+                    return false;
+                }
+                sock.Send(JsonConvert.SerializeObject(new
                 {
                     action = "sendc",
                     data,
@@ -368,7 +354,10 @@ namespace llcom.Pages
                 return;
             try
             {
-                (ws.IsAlive ? ws : wsV6).Send(JsonConvert.SerializeObject(new
+                WebSocket sock = ActiveSocket;
+                if (sock == null)
+                    return;
+                sock.Send(JsonConvert.SerializeObject(new
                 {
                     action = "closec",
                     client = ClientList.Text,
@@ -382,7 +371,17 @@ namespace llcom.Pages
 
         private void CreateTcpIpv6Button_Click(object sender, RoutedEventArgs e)
         {
-            ConnectWebSocket("tcpv6");
+            ConnectWebSocket("tcp", "tcp", true);
+        }
+
+        private void CreateUdpIpv6Button_Click(object sender, RoutedEventArgs e)
+        {
+            ConnectWebSocket("udp", "udp", true);
+        }
+
+        private void CreateTlsIpv6Button_Click(object sender, RoutedEventArgs e)
+        {
+            ConnectWebSocket("tls", "tls", true);
         }
     }
 }
