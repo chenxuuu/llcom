@@ -71,7 +71,7 @@ namespace llcom
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
             if (Tools.Global.setting.rightPanelWidth > 0 &&
-                Tools.Global.setting.rightPanelWidth < this.ActualWidth - 100)
+                Tools.Global.setting.rightPanelWidth <= MainGrid.ActualWidth - MainGrid.ColumnDefinitions[1].ActualWidth)
             {
                 rightColumn.Width = new GridLength(Tools.Global.setting.rightPanelWidth, GridUnitType.Pixel);
             }
